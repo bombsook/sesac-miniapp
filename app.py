@@ -15,16 +15,17 @@ from solar import chat
 SYSTEM_PROMPT = (
     "너는 공시 요약 도우미다. 입력된 공시 본문만 근거로 한국어 다섯 줄을 작성한다. "
     "줄바꿈으로 구분된 정확히 5줄이어야 한다. 입력에 없는 사실, 이름, 숫자, 전망은 만들지 않는다. "
-    "본문은 가상 시연 자료일 수 있으므로 실제 사실인 것처럼 확대 해석하지 않는다."
+    "본문은 가상 시연 자료일 수 있으므로 실제 사실인 것처럼 확대 해석하지 않는다. "
+    "가능하면 공시 주제, 주요 수치, 추진 일정, 재원, 유의사항 순으로 한 줄씩 정리한다."
 )
 MODEL = "solar-mini-4-5"
-TEMPERATURE = 0.3
-MAX_TOKENS = 2000
+TEMPERATURE = 0.0
+MAX_TOKENS = 500
 
 KEY_HELP = ".env 파일에 UPSTAGE_API_KEY=키 한 줄을 적고 저장합니다. 배포한 앱은 Streamlit Secrets에 같은 이름으로 넣습니다."
 
 
-# 바꿀 자리: 핵심 기능. 기능 1은 시연 자료 조회, 기능 2는 선택 공시 요약입니다.
+# 바꿀 자리: 핵심 기능 함수와 화면. 종목 조회, 멀티플 그래프, 공시 요약을 다룹니다.
 def feature_1(code):
     """준비된 종목 코드를 확인해 대상, 비교기업, 지표, 공시를 돌려줍니다."""
     normalized = str(code or "").strip().upper()
@@ -85,6 +86,41 @@ def feature_2(disclosure):
     return {"summary": "\n".join(lines), "url": disclosure["url"]}
 
 
+def feature_3(disclosure):
+    """투자 대상 기업에서 준비한 가상 공시만 확인할 수 있게 돌려줍니다."""
+    if not isinstance(disclosure, dict):
+        return {"status": "empty", "message": "공시를 선택해 주세요."}
+
+    for example in COMPANIES[TARGET_CODE]["announcements"]:
+        if disclosure.get("url") == example["url"]:
+            return {
+                "status": "ok",
+                "disclosure": example,
+                "demo_label": "시연용 가상 공시입니다. 링크는 예시 주소입니다.",
+            }
+
+    return {"status": "unsupported", "message": "목록에 있는 시연용 공시만 확인할 수 있습니다."}
+
+
+def feature_4(disclosure, body):
+    """선택한 가상 공시의 원문만 Solar에 보내 다섯 줄로 요약합니다."""
+    selected = feature_3(disclosure)
+    if selected["status"] != "ok":
+        return selected
+
+    if not isinstance(body, str) or not body.strip():
+        return {"status": "empty", "message": "공시를 선택해 주세요."}
+
+    original = selected["disclosure"]
+    if body.strip() != original["body"].strip():
+        return {
+            "status": "unsupported",
+            "message": "시연 버전에서는 선택한 가상 공시 본문만 요약할 수 있습니다.",
+        }
+
+    return {"status": "ok", **feature_2(original)}
+
+
 def error_text(error):
     if isinstance(error, requests.HTTPError):
         code = error.response.status_code
@@ -106,6 +142,19 @@ def run_feature(feature, *inputs):
         if not isinstance(body, str) or not body.strip():
             st.info("공시를 선택해 주세요.")
             return None
+    elif feature is feature_4:
+        disclosure = inputs[0] if inputs else None
+        body = inputs[1] if len(inputs) > 1 else ""
+        selection = feature_3(disclosure)
+        if selection["status"] != "ok":
+            st.info(selection["message"])
+            return None
+        if not isinstance(body, str) or not body.strip():
+            st.info("공시를 선택해 주세요.")
+            return None
+        if body.strip() != selection["disclosure"]["body"].strip():
+            st.warning("시연 버전에서는 선택한 가상 공시 본문만 요약할 수 있습니다.")
+            return None
 
     if not os.getenv("UPSTAGE_API_KEY"):
         st.warning("API 키가 없어 공시 요약을 요청하지 않았습니다. " + KEY_HELP)
@@ -126,7 +175,7 @@ def main():
     # 바꿀 자리: 화면 글(제목, 설명, 입력 칸 이름, 버튼 글자, 안내 문장)
     st.set_page_config(page_title="피어 트래커", page_icon="📊", layout="wide")
     st.title("피어 트래커")
-    st.write("DEMO01 투자 대상과 비교기업 9곳의 가상 기업 정보를 조회합니다.")
+    st.write("DEMO01 투자 대상과 비교기업 9곳의 가상 기업 정보와 멀티플 추이를 확인합니다.")
     st.info("시연용 가상 데이터입니다. 실제 기업 자료나 투자 판단에 사용할 수 없습니다.")
 
     code = st.text_input("투자 대상 종목 코드", value=TARGET_CODE, help="시연 버전의 투자 대상은 DEMO01입니다.")
@@ -150,6 +199,46 @@ def main():
             peer_columns = st.columns(3)
             for index, peer in enumerate(result["peers"]):
                 peer_columns[index % 3].write(f"{peer['code']} · {peer['name']} · {peer['industry']}")
+
+            st.markdown("#### 멀티플 추이")
+            st.caption("2021–2025년 가상 자료입니다. 비교기업 평균은 비교기업 9곳만 계산하고 투자 대상은 제외합니다.")
+            for metric in ("PER", "PBR", "PSR"):
+                st.markdown(f"**{metric}**")
+                chart_data = build_metric_chart_data(result, metric)
+                st.line_chart(chart_data, width="stretch")
+
+            st.markdown("#### 예시 공시 확인")
+            selected_disclosure = st.selectbox(
+                "확인할 공시",
+                options=result["announcements"],
+                index=None,
+                placeholder="공시를 선택해 주세요.",
+                format_func=lambda item: f"{item['date']} · {item['title']}",
+                key="peer_tracker_disclosure",
+            )
+
+            summary_body = ""
+            if selected_disclosure is not None:
+                disclosure_result = feature_3(selected_disclosure)
+                if disclosure_result["status"] == "ok":
+                    disclosure = disclosure_result["disclosure"]
+                    st.markdown(f"**{disclosure['title']}**")
+                    st.caption(f"공시일: {disclosure['date']} · {disclosure_result['demo_label']}")
+                    st.markdown(f"[시연용 예시 링크]({disclosure['url']})")
+                    summary_body = st.text_area(
+                        "공시 본문",
+                        value=disclosure["body"],
+                        key=f"peer_tracker_summary_body_{disclosure['url']}",
+                        help="선택한 가상 공시 본문을 확인할 수 있습니다. 다른 내용을 입력하면 요약하지 않습니다.",
+                    )
+            else:
+                st.info("공시를 선택해 주세요.")
+
+            if st.button("공시 다섯 줄 요약", key="peer_tracker_summarize"):
+                summary_result = run_feature(feature_4, selected_disclosure, summary_body)
+                if summary_result and summary_result["status"] == "ok":
+                    st.markdown("#### 공시 다섯 줄 요약")
+                    st.text(summary_result["summary"])
 
 
 if __name__ == "__main__":

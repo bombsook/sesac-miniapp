@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import sys
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -31,72 +32,123 @@ def load_app_module():
 
 def read_test_cases():
     content = REQUIREMENTS_PATH.read_text(encoding="utf-8")
-    section = content.split("## 테스트 입력 4개", maxsplit=1)[1]
+    section = content.split("## 테스트 입력 8개", maxsplit=1)[1]
     cases = []
 
     for line in section.splitlines():
         if not line.strip().startswith("|"):
             continue
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if len(cells) != 3 or not re.match(r"^[124]\.", cells[0]):
+        number_match = re.match(r"^(\d+)", cells[0]) if cells else None
+        if len(cells) != 5 or not number_match:
             continue
 
         # 빈 입력은 화면에서 확인하므로 실행 대상에서 제외합니다.
-        if cells[0].startswith("3."):
+        number = int(number_match.group(1))
+        if number in {3, 7}:
             continue
 
-        quoted = re.findall(r"`([^`]+)`", cells[1])
-        app_input = quoted[0] if quoted else cells[1]
         cases.append(
             {
+                "number": number,
                 "name": cells[0],
-                "input": app_input,
-                "criterion": cells[2],
+                "input": cells[3],
+                "criterion": cells[4],
             }
         )
 
-    if len(cases) != 3:
+    if len(cases) != 6:
         raise ValueError(
-            "requirements.md에서 빈 입력을 뺀 테스트 3개를 찾지 못했습니다. "
-            "테스트 표의 1, 2, 4번 행을 확인해 주세요."
+            "requirements.md에서 빈 입력을 뺀 테스트 6개를 찾지 못했습니다. "
+            "테스트 표의 1, 2, 4, 5, 6, 8번 행을 확인해 주세요."
         )
     return cases
 
 
+def quoted_input(case):
+    """테스트 입력 셀의 인라인 코드에서 실제 입력값을 꺼냅니다."""
+    match = re.search(r"`([^`]+)`", case["input"])
+    return match.group(1) if match else None
+
+
+def company_code(case):
+    match = re.search(r"DEMO\d{2}", case["input"].upper())
+    return match.group(0) if match else None
+
+
 def call_app_function(app_module, case):
-    # 기업 조회와 공시 요약 함수에 화면을 거치지 않고 직접 입력합니다.
-    if case["name"].startswith("1."):
-        function_name = "feature_1"
-        function = getattr(app_module, function_name, None)
-        if function is None:
-            return None, f"app.py에 {function_name} 함수가 없어 입력을 전달하지 못했습니다."
+    # 요구사항 표의 입력을 app.py 함수에 화면 없이 직접 전달합니다.
+    from sample_data import TARGET_CODE
+
+    number = case["number"]
+    lookup = getattr(app_module, "feature_1", None)
+    if number == 1:
+        code = company_code(case)
+        if lookup is None or not code:
+            return None, "테스트 입력에서 종목 코드를 찾지 못했거나 조회 함수가 없습니다."
         try:
-            return function(case["input"]), None
+            return lookup(code), None
         except Exception as error:
             return None, f"{type(error).__name__}: {error}"
-    elif case["name"].startswith("2."):
-        lookup = getattr(app_module, "feature_1", None)
-        summary = getattr(app_module, "feature_2", None)
-        if lookup is None or summary is None:
-            return None, "app.py에 기업 조회 또는 공시 요약 함수가 없습니다."
+
+    if number == 2:
+        chart_builder = getattr(app_module, "build_metric_chart_data", None)
+        code = company_code(case)
+        if lookup is None or chart_builder is None or not code:
+            return None, "테스트 입력의 종목 코드 또는 멀티플 그래프 함수가 없습니다."
         try:
-            company_result = lookup(case["input"])
-            if company_result.get("status") != "ok" or not company_result.get("announcements"):
-                return None, "입력한 기업 자료에 예시 공시가 없습니다."
-            return summary(company_result["announcements"][0]), None
+            result = lookup(code)
+            return {
+                metric: chart_builder(result, metric).to_dict(orient="index")
+                for metric in ("PER", "PBR", "PSR")
+            }, None
         except Exception as error:
             return None, f"{type(error).__name__}: {error}"
-    else:
-        function_name = "feature_1"
 
-    function = getattr(app_module, function_name, None)
-    if function is None:
-        return None, f"app.py에 {function_name} 함수가 없어 입력을 전달하지 못했습니다."
+    if number == 4:
+        query = quoted_input(case)
+        if lookup is None or not query:
+            return None, "테스트 입력에서 주제와 다른 입력을 찾지 못했거나 조회 함수가 없습니다."
+        try:
+            return lookup(query), None
+        except Exception as error:
+            return None, f"{type(error).__name__}: {error}"
 
-    try:
-        return function(case["input"]), None
-    except Exception as error:  # API 오류도 결과 표에 남깁니다.
-        return None, f"{type(error).__name__}: {error}"
+    if number == 5:
+        function = getattr(app_module, "feature_3", None)
+        code = company_code(case)
+        if lookup is None or function is None or not code:
+            return None, "테스트 입력의 종목 코드 또는 공시 확인 함수가 없습니다."
+        try:
+            result = lookup(code)
+            announcements = result.get("announcements", [])
+            if result.get("status") != "ok" or not announcements:
+                return None, "입력한 투자 대상 자료에 예시 공시가 없습니다."
+            return function(announcements[0]), None
+        except Exception as error:
+            return None, f"{type(error).__name__}: {error}"
+
+    if number in {6, 8}:
+        function = getattr(app_module, "feature_4", None)
+        if lookup is None or function is None:
+            return None, "app.py에 투자 대상 조회 또는 공시 요약 함수가 없습니다."
+        try:
+            result = lookup(TARGET_CODE)
+            announcements = result.get("announcements", [])
+            if result.get("status") != "ok" or not announcements:
+                return None, "투자 대상 자료에 예시 공시가 없습니다."
+            disclosure = announcements[0]
+            if number == 6:
+                body = disclosure["body"]
+            else:
+                body = quoted_input(case)
+                if not body:
+                    return None, "테스트 입력에서 주제와 다른 요약 문장을 찾지 못했습니다."
+            return function(disclosure, body), None
+        except Exception as error:
+            return None, f"{type(error).__name__}: {error}"
+
+    return None, f"지원하지 않는 테스트 번호입니다: {number}"
 
 
 def judge_with_solar(case, output, call_error):
@@ -174,6 +226,8 @@ def run():
             log_file.write("\n\n")
         log_file.write(table + "\n")
 
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     print(table)
 
 

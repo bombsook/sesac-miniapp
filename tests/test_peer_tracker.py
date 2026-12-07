@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 import pandas as pd
+from streamlit.testing.v1 import AppTest
 
 import app
 
@@ -28,13 +29,27 @@ class PeerTrackerTests(unittest.TestCase):
 
     def test_metric_chart_data_has_ten_companies_and_peer_average(self):
         result = app.feature_1("DEMO01")
-        chart = app.build_metric_chart_data(result, "PER")
+        for metric in ("PER", "PBR", "PSR"):
+            with self.subTest(metric=metric):
+                chart = app.build_metric_chart_data(result, metric)
 
-        self.assertIsInstance(chart, pd.DataFrame)
-        self.assertEqual(len(chart.columns), 11)
-        self.assertIn("비교기업 평균", chart.columns)
-        expected_average = sum(company["metrics"]["PER"][0] for company in result["peers"]) / 9
-        self.assertAlmostEqual(chart.loc[2021, "비교기업 평균"], expected_average)
+                self.assertIsInstance(chart, pd.DataFrame)
+                self.assertEqual(len(chart.columns), 11)
+                self.assertIn("비교기업 평균", chart.columns)
+                self.assertEqual(chart.index.tolist(), result["years"])
+                for year_index, year in enumerate(result["years"]):
+                    expected_average = sum(
+                        company["metrics"][metric][year_index] for company in result["peers"]
+                    ) / 9
+                    self.assertAlmostEqual(chart.loc[year, "비교기업 평균"], expected_average)
+
+    def test_company_lookup_renders_three_multiplier_charts(self):
+        screen = AppTest.from_file(app.__file__).run()
+        screen.text_input[0].set_value("DEMO01")
+        screen.button[0].click().run()
+
+        self.assertFalse(screen.exception)
+        self.assertEqual(len(screen.get("vega_lite_chart")), 3)
 
     def test_disclosure_summary_has_exactly_five_lines(self):
         disclosure = {"title": "시연 공시", "body": "가상 공시 본문", "url": "https://example.com/disclosures/DEMO01-01"}
