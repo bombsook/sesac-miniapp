@@ -100,6 +100,13 @@ def error_text(error):
 
 def run_feature(feature, *inputs):
     """Solar 기능에만 API 키 확인, 진행 표시, 오류 안내를 적용합니다."""
+    if feature is feature_2:
+        disclosure = inputs[0] if inputs else None
+        body = disclosure.get("body") if isinstance(disclosure, dict) else None
+        if not isinstance(body, str) or not body.strip():
+            st.info("공시를 선택해 주세요.")
+            return None
+
     if not os.getenv("UPSTAGE_API_KEY"):
         st.warning("API 키가 없어 공시 요약을 요청하지 않았습니다. " + KEY_HELP)
         return None

@@ -47,6 +47,20 @@ class PeerTrackerTests(unittest.TestCase):
         self.assertEqual(result["url"], disclosure["url"])
         self.assertIn("가상 공시 본문", mocked_chat.call_args.args[0][1]["content"])
 
+    def test_empty_disclosure_shows_selection_prompt_without_api_key_or_solar(self):
+        with (
+            patch("app.os.getenv", return_value=None),
+            patch("app.st.info") as show_info,
+            patch("app.st.warning") as show_warning,
+            patch("app.chat") as mocked_chat,
+        ):
+            result = app.run_feature(app.feature_2, {"title": "", "body": "  ", "url": ""})
+
+        self.assertIsNone(result)
+        show_info.assert_called_once_with("공시를 선택해 주세요.")
+        show_warning.assert_not_called()
+        mocked_chat.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
