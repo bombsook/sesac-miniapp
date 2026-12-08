@@ -7,7 +7,7 @@
 
 ## 공개 URL
 
-(배포한 뒤 앱 주소를 적습니다)
+https://sesac-miniapp-example1.streamlit.app
 
 ## 파일 안내
 
