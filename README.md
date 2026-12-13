@@ -1,6 +1,6 @@
 # 글로벌 기업 데이터 조회
 
-Yahoo Finance에서 회사명이나 티커로 글로벌 상장 종목을 찾고, 선택한 기업의 시세와 평가 지표를 확인하는 로컬 시제품입니다.
+Yahoo Finance에서 글로벌 상장 종목을 찾고, 선택한 기업의 시세·평가 지표와 사업 설명을 바탕으로 한 경쟁사 후보를 확인하는 로컬 시제품입니다.
 
 ## 주요 기능
 
@@ -8,6 +8,7 @@ Yahoo Finance에서 회사명이나 티커로 글로벌 상장 종목을 찾고,
 - 기업 정보와 최근 5년 월별 조정 종가를 표시합니다.
 - Yahoo Finance가 제공하는 현재 및 연도별 PER·P/S·P/B를 표시합니다.
 - 제공되는 SEC 제출 문서 링크를 표시합니다.
+- 기업 설명으로 직접·인접 경쟁사를 추천하고, 사용자가 목록을 추가·제외합니다.
 - 종목 검색은 24시간, 기업 자료는 30분 캐시합니다.
 
 ## 데이터 출처와 한계
@@ -24,9 +25,16 @@ uv run streamlit run app.py
 
 - `app.py`: 종목 검색과 기업 자료 화면
 - `yahoo_data.py`: Yahoo Finance 검색, 시세·기업 정보·평가 배수·SEC 공시 조회
+- `competitor_recommender.py`: ChatUpstage 구조화 출력으로 사업 유사성에 따른 경쟁사를 분류
 - `requirements.md`: 기능 및 데이터 범위
 
 기존 DEMO01 가상 기업 데이터 조회 흐름과 `sample_data.py`는 제거했습니다. 과거 제출용 테스트 스크립트와 테스트 로그, 발표 자료는 이전 구현 기록으로 남겨 두었습니다.
+
+## STEP 2 기법 적용
+
+- 적용한 기법: MECE와 로직트리로 직접 경쟁사·인접 경쟁사·비관련·근거 부족을 구분하고, LangChain 구조화 출력으로 응답 스키마를 고정했습니다.
+- 적용한 곳(파일과 함수): `competitor_recommender.py`의 `recommend_competitors`, `app.py`의 `render_competitor_recommendations`, `yahoo_data.py`의 `verify_competitor_candidate`
+- 달라진 점: Yahoo Finance에서 선택한 기업의 사업 설명을 수정해 입력하고, 제품·서비스, 고객·수요, 수익 방식·가치사슬 기준으로 경쟁사 후보와 이유를 확인합니다. Yahoo Finance 티커 확인은 상태 표시로만 사용하며, 미확인 후보도 사업 유사성을 기준으로 목록에서 제외하지 않습니다.
 
 ## 프롬프트와 수정 이력
 
@@ -52,3 +60,5 @@ Codex 가 파일을 바꿀 때마다 아래 표에 한 줄씩 더합니다(AGENT
 | 2026-12-13 | 삼성전자 실제 데이터 연결 시제품 | `app.py`, `live_data.py`, `requirements.md` | OpenDART 공시·재무제표와 KRX 연계 시세를 조회하고 출처·계산 기준을 표시하는 로컬 시제품 추가 |
 | 2026-12-13 | 글로벌 종목 조회로 전환 | `app.py`, `yahoo_data.py`, `pyproject.toml`, `uv.lock`, `requirements.md` | Yahoo Finance 검색, 시세·평가 배수, 제공 가능한 SEC 공시를 조회하는 로컬 시제품 추가 |
 | 2026-12-13 | 가상 데이터 조회 흐름 정리 | `app.py`, `sample_data.py`, `requirements.md` | 앱을 Yahoo Finance 조회 중심으로 바꾸고 DEMO01 가상 데이터 의존성과 요구사항을 정리 |
+| 2026-12-13 | 사업 설명 기반 경쟁사 추천 기능 추가 | `app.py`, `competitor_recommender.py`, `yahoo_data.py`, `pyproject.toml`, `uv.lock`, `requirements.md`, `README.md` | ChatUpstage 구조화 출력과 MECE 로직트리 분류, Yahoo Finance 티커 확인, 사용자 편집 목록을 추가하고 STEP 2 기법 적용을 기록 |
+| 2026-12-13 | Streamlit 실행기 경로 수정 | `.venv/Scripts/streamlit.exe` | 이전 드라이브 경로를 참조하던 실행기를 현재 프로젝트의 가상환경 경로로 다시 생성 |

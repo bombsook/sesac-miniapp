@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from urllib.parse import quote
 
 import pandas as pd
@@ -11,6 +12,18 @@ import yfinance as yf
 
 class YahooDataError(Exception):
     """Yahoo Finance 조회 오류를 화면에 안전하게 전달합니다."""
+
+
+def _normalize_company_name(value: str) -> str:
+    normalized = re.sub(r"[^a-z0-9가-힣]+", " ", value.casefold()).strip()
+    suffixes = {
+        "inc", "incorporated", "corp", "corporation", "co", "company",
+        "ltd", "limited", "plc", "group", "holdings", "holding",
+    }
+    parts = normalized.split()
+    while parts and parts[-1].rstrip(".") in suffixes:
+        parts.pop()
+    return " ".join(parts)
 
 
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
@@ -45,6 +58,59 @@ def search_global_companies(query: str) -> list[dict]:
             }
         )
     return results
+
+
+def verify_competitor_candidate(company_name: str, ticker: str = "") -> dict:
+    """Yahoo Finance에서 후보를 조회하고 확인 상태를 돌려줍니다.
+
+    검색 실패나 미조회는 사업 유사성 분류에서 후보를 제외하는 이유로 쓰지 않습니다.
+    """
+    query = ticker.strip() or company_name.strip()
+    if not query:
+        return {"status": "확인할 기업명이나 티커가 없습니다.", "matches": []}
+
+    if ticker.strip():
+        try:
+            results = search_global_companies(query)
+        except YahooDataError:
+            results = []
+        symbol_match = next(
+            (item for item in results if item["symbol"].casefold() == ticker.strip().casefold()),
+            None,
+        )
+        if symbol_match:
+            expected = _normalize_company_name(company_name)
+            actual = _normalize_company_name(symbol_match["name"])
+            status = "티커와 기업명 확인됨" if expected == actual else "티커 조회됨, 기업명 대조 필요"
+            return {"status": status, "matches": [symbol_match]}
+
+        try:
+            name_results = search_global_companies(company_name)
+        except YahooDataError:
+            name_results = []
+        if name_results:
+            results = name_results
+    else:
+        try:
+            results = search_global_companies(query)
+        except YahooDataError:
+            return {"status": "Yahoo Finance 조회 실패", "matches": []}
+
+    expected_name = _normalize_company_name(company_name)
+    exact_match = next(
+        (
+            item
+            for item in results
+            if _normalize_company_name(item["name"]) == expected_name
+            or item["symbol"].casefold() == company_name.strip().casefold()
+        ),
+        None,
+    )
+    if exact_match:
+        return {"status": "Yahoo Finance에서 종목 확인됨", "matches": [exact_match]}
+    if results:
+        return {"status": "검색 결과가 있어 사용자가 확인해야 합니다", "matches": results[:3]}
+    return {"status": "Yahoo Finance에서 종목을 찾지 못했습니다", "matches": []}
 
 
 def _valuation_history(valuation: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
@@ -109,6 +175,7 @@ def load_global_company(symbol: str) -> dict:
         "currency": info.get("currency") or "통화 정보 없음",
         "sector": info.get("sector") or "",
         "industry": info.get("industry") or "",
+        "business_summary": info.get("longBusinessSummary") or "",
         "website": info.get("website") or "",
         "market_cap": info.get("marketCap"),
         "trailing_pe": info.get("trailingPE"),
