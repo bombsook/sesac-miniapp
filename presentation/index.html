@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f8f6">
+  <meta name="description" content="가상 기업의 멀티플 추이와 공시 요약을 한 화면에서 확인하는 피어 트래커 소개 발표">
+  <title>피어 트래커 | 발표</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1d2d2a;
+      --muted: #62716e;
+      --deep: #f6f8f6;
+      --panel: #ffffff;
+      --panel-2: #edf6f2;
+      --line: #d6e2dd;
+      --mint: #145f55;
+      --mint-2: #0d5148;
+      --amber: #ad741d;
+      --blue: #477b9c;
+      --sans: "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      --serif: "Noto Serif KR", "Batang", serif;
+      --ease: cubic-bezier(.2,.75,.25,1);
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body {
+      color: var(--ink);
+      background: var(--deep);
+      font-family: var(--sans);
+      word-break: keep-all;
+      overflow-wrap: break-word;
+    }
+    button, a { font: inherit; }
+    button:focus-visible, a:focus-visible { outline: 3px solid var(--amber); outline-offset: 4px; }
+    .deck { position: relative; width: 100%; height: 100%; isolation: isolate; }
+    .slide {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: clamp(14px, 2.2vh, 24px);
+      padding: clamp(26px, 5vh, 54px) clamp(24px, 7vw, 104px) 88px;
+      opacity: 0;
+      visibility: hidden;
+      transform: translate3d(3vw, 0, 0) scale(.99);
+      transition: opacity .45s var(--ease), transform .55s var(--ease), visibility .45s;
+      overflow: hidden;
+    }
+    .slide.is-active { opacity: 1; visibility: visible; transform: translate3d(0,0,0) scale(1); z-index: 1; }
+    .slide.is-before { transform: translate3d(-3vw,0,0) scale(.99); }
+    .topbar, .brand, .slide-meta, .bottom-line, .nav, .nav-buttons, .eyebrow, .inline-label { display: flex; align-items: center; }
+    .topbar { justify-content: space-between; min-height: 28px; color: var(--muted); font-size: 13px; letter-spacing: .04em; }
+    .brand { gap: 10px; color: var(--ink); font-weight: 700; letter-spacing: .02em; }
+    .brand-mark { width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid rgba(20,95,85,.35); border-radius: 8px; background:#e8f3ef; color: var(--mint); font-size: 12px; }
+    .slide-meta { gap: 18px; }
+    .demo-chip { border: 1px solid rgba(243,189,104,.42); color: var(--amber); border-radius: 999px; padding: 6px 10px; font-size: 12px; }
+    .content { align-self: center; width: min(100%, 1320px); margin: 0 auto; }
+    .eyebrow { gap: 10px; margin-bottom: 16px; color: var(--mint); font-size: 13px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+    .eyebrow::before { content: ""; width: 28px; height: 1px; background: var(--mint); }
+    h1, h2, h3, p { margin-top: 0; }
+    h1, h2 { line-height: 1.18; letter-spacing: -.055em; }
+    h1 { max-width: 920px; margin-bottom: 20px; font-size: clamp(38px, 5.4vw, 76px); font-weight: 700; }
+    h2 { margin-bottom: 12px; font-size: clamp(31px, 4vw, 54px); font-weight: 700; }
+    h3 { margin-bottom: 8px; font-size: clamp(16px, 1.45vw, 20px); }
+    p { color: var(--muted); line-height: 1.72; }
+    .lead { max-width: 700px; margin-bottom: 0; font-size: clamp(17px, 1.75vw, 23px); }
+    .small-note { color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .bottom-line { justify-content: space-between; gap: 18px; color: #8da8a3; font-size: 12px; }
+    .bottom-line strong { color: var(--muted); font-weight: 500; }
+    .rule { height: 1px; flex: 1; background: var(--line); }
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #fff;
+      box-shadow: 0 8px 22px rgba(17, 62, 54, .055);
+      transition: transform .28s var(--ease), border-color .28s ease, background .28s ease;
+    }
+    .card:hover { transform: translateY(-4px); border-color: rgba(20,95,85,.48); background-color: #fbfefc; }
+    .pill { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 999px; padding: 7px 11px; color: var(--muted); font-size: 12px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); }
+
+    /* 01 — 문제 */
+    .problem-layout { display: grid; grid-template-columns: 1.12fr .88fr; gap: clamp(30px, 6vw, 88px); align-items: center; }
+    .problem-flow { display: grid; gap: 12px; position: relative; }
+    .problem-flow::before { content: ""; position: absolute; top: 34px; bottom: 34px; left: 24px; border-left: 1px dashed rgba(116,224,186,.42); }
+    .source-row { position: relative; display: grid; grid-template-columns: 48px 1fr auto; align-items: center; gap: 14px; padding: 16px 18px; }
+    .source-icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 13px; background: #e7f3ee; color: var(--mint); font-size: 18px; }
+    .source-row strong { display: block; margin-bottom: 4px; font-size: 15px; }
+    .source-row span { color: var(--muted); font-size: 12px; }
+    .source-row .scatter { color: var(--amber); font-size: 12px; }
+    .problem-callout { margin-top: 22px; padding-left: 18px; border-left: 2px solid var(--amber); color: var(--ink); font-size: clamp(16px,1.5vw,20px); line-height: 1.7; }
+    .problem-callout em { color: var(--amber); font-style: normal; }
+
+    /* 02 — 해결 */
+    .solution-head { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: clamp(17px,2.8vh,30px); }
+    .solution-grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 16px; align-items: stretch; }
+    .solution-card { min-height: 224px; padding: clamp(17px,2vw,25px); }
+    .card-kicker { margin-bottom: 14px; color: var(--mint); font-size: 12px; font-weight: 700; letter-spacing: .1em; }
+    .company-pair { display: flex; gap: 7px; flex-wrap: wrap; margin: 14px 0; }
+    .company-tag { padding: 7px 9px; border: 1px solid var(--line); border-radius: 9px; color: var(--muted); font-size: 12px; }
+    .company-tag.target { border-color: rgba(173,116,29,.38); color: var(--amber); background:#fffaf0; }
+    .metric-tags { display: flex; gap: 7px; margin-top: 18px; }
+    .metric-tags span { flex: 1; padding: 8px 5px; border-radius: 6px; background: #eaf4f0; color: var(--mint-2); text-align: center; font-size: 12px; font-weight: 700; }
+    .metric-controls { display:flex; align-items:center; gap:6px; margin:16px 0 8px; }
+    .metric-control { min-width:50px; padding:7px 12px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--muted); cursor:pointer; font-weight:700; font-size:12px; }
+    .metric-control[aria-pressed="true"] { border-color:var(--mint); background:#e8f3ef; color:var(--mint-2); }
+    .chart-period { margin-left:auto; color:var(--muted); font-size:11px; }
+    .metric-chart-wrap { padding:6px 7px 0; border:1px solid var(--line); border-radius:8px; background:#fcfefd; }
+    #metric-chart { display:block; width:100%; height:auto; min-height:110px; }
+    .chart-legend { display:flex; gap:12px; flex-wrap:wrap; margin:9px 0 11px; color:var(--muted); font-size:10px; }
+    .legend-mark { display:inline-block; width:17px; margin-right:5px; vertical-align:middle; border-top:2px solid var(--mint); }
+    .legend-mark.peers { border-top:2px solid #b5d1c7; }
+    .legend-mark.average { border-top:2px dashed var(--amber); }
+    .metric-value-row { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; }
+    .metric-value { padding:8px 9px; border:1px solid var(--line); border-radius:7px; background:#fff; }
+    .metric-value span { display:block; color:var(--muted); font-size:10px; }
+    .metric-value strong { display:block; margin:3px 0; color:var(--mint-2); font-size:14px; }
+    .metric-value small { color:var(--muted); font-size:10px; }
+    .disclosure-amounts { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin:13px 0 10px; }
+    .disclosure-amount { padding:9px 10px; border:1px solid var(--line); border-radius:7px; background:#f8fbf9; }
+    .disclosure-amount span { display:block; margin-bottom:5px; color:var(--muted); font-size:10px; }
+    .disclosure-amount strong { color:var(--mint-2); font-size:12px; line-height:1.35; }
+    .overview-art { width:100%; max-height:125px; object-fit:cover; display:block; margin:12px 0 0; border:1px solid var(--line); border-radius:8px; }
+    .mini-stat { display:flex; justify-content:space-between; gap:10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+    .mini-stat:last-child { border: 0; }
+    .mini-stat span { color: var(--muted); }
+    .mini-stat strong { color: var(--mint-2); }
+    .summary-lines { display: grid; gap: 9px; margin-top: 15px; }
+    .summary-line { height: 7px; border-radius: 9px; background: #d7eae2; }
+    .summary-line:nth-child(2) { width: 87%; }
+    .summary-line:nth-child(3) { width: 94%; }
+    .summary-line:nth-child(4) { width: 76%; }
+    .summary-line:nth-child(5) { width: 83%; }
+    .flow-label { display:flex; align-items:center; justify-content:center; gap:10px; margin-top: 18px; color: var(--muted); font-size: 13px; }
+    .flow-label .line { width: 34px; height:1px; background: var(--mint); }
+
+    /* 03 — 구현 */
+    .implementation-layout { display:grid; grid-template-columns: 1.15fr .85fr; gap: clamp(25px, 5vw, 70px); align-items:center; }
+    .pipeline { display:grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin: 27px 0 21px; }
+    .pipeline-node { position:relative; min-height: 126px; padding: 16px 13px; }
+    .pipeline-node:not(:last-child)::after { content:""; position:absolute; top:28px; right:-11px; width:12px; border-top:1px solid var(--mint); z-index:2; }
+    .node-num { display:grid; place-items:center; width:24px; height:24px; margin-bottom:15px; border-radius:50%; background:rgba(116,224,186,.13); color:var(--mint); font-size:11px; }
+    .pipeline-node strong { display:block; font-size:14px; margin-bottom:7px; }
+    .pipeline-node small { color:var(--muted); line-height:1.55; font-size:11px; }
+    .code-note { padding: 15px 17px; border-left: 3px solid var(--mint); border-radius: 0 9px 9px 0; background: #edf6f2; color: #28433d; font-size: 13px; line-height:1.7; }
+    .prompt-card { padding: clamp(21px,2.5vw,33px); }
+    .prompt-card blockquote { margin: 17px 0 20px; color: var(--ink); font-family:var(--serif); font-size:clamp(19px,2.1vw,27px); line-height:1.55; letter-spacing:-.03em; }
+    .prompt-rules { display:grid; gap:10px; margin-top:19px; }
+    .prompt-rule { display:flex; align-items:flex-start; gap:10px; color:var(--muted); font-size:13px; line-height:1.5; }
+    .check { color:var(--mint); font-weight:800; }
+    .validation-path { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:20px; color:var(--muted); font-size:12px; }
+    .validation-path b { color:var(--amber); font-weight:600; }
+
+    /* 04 — 검증 */
+    .verification-grid { display:grid; grid-template-columns: .83fr 1.17fr; gap: 18px; align-items:stretch; margin-top:24px; }
+    .score-card { padding: clamp(20px,2.4vw,32px); display:flex; flex-direction:column; justify-content:space-between; }
+    .score-big { color:var(--mint); font-size:clamp(58px,7vw,92px); font-weight:700; line-height:1; letter-spacing:-.08em; }
+    .score-big small { color:var(--muted); font-size:24px; letter-spacing:0; }
+    .score-track { height:8px; margin:17px 0; border-radius:99px; background:#e5ece9; overflow:hidden; }
+    .score-track span { display:block; width:100%; height:100%; border-radius:inherit; background:linear-gradient(90deg,var(--mint),#a9f3d4); }
+    .score-sub { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--muted); font-size:13px; }
+    .score-sub strong { color:var(--ink); }
+    .review-card { padding: clamp(20px,2.4vw,32px); }
+    .test-list { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:18px 0; }
+    .test-item { min-height:68px; display:flex; align-items:center; gap:10px; padding:12px; border:1px solid var(--line); border-radius:9px; background:#fbfdfc; color:var(--muted); font-size:13px; }
+    .test-item b { color:var(--ink); font-weight:600; }
+    .test-ok { display:grid; place-items:center; flex:0 0 23px; height:23px; border-radius:50%; background:#e7f4ee; color:var(--mint); font-size:12px; }
+    .review-fix { display:grid; grid-template-columns: 32px 1fr; gap:12px; padding:14px; border:1px solid #ead8b7; border-radius:9px; background:#fffaf1; }
+    .review-fix .icon { color:var(--amber); font-size:19px; }
+    .review-fix strong { display:block; margin-bottom:5px; font-size:13px; }
+    .review-fix p { margin:0; font-size:12px; line-height:1.6; }
+    .caveat { margin-top:13px; color:#91aaa5; font-size:11px; line-height:1.55; }
+
+    /* 05 — 시연 */
+    .demo-layout { display:grid; grid-template-columns: .95fr 1.05fr; gap: clamp(30px,6vw,90px); align-items:center; }
+    .steps { display:grid; gap:12px; margin:25px 0 23px; }
+    .step { display:grid; grid-template-columns:38px 1fr; gap:13px; padding:15px 17px; }
+    .step-number { width:34px; height:34px; display:grid; place-items:center; border:1px solid rgba(116,224,186,.35); border-radius:50%; color:var(--mint); font-size:13px; }
+    .step strong { display:block; margin:1px 0 5px; font-size:14px; }
+    .step p { margin:0; font-size:12px; line-height:1.55; }
+    .open-app { display:inline-flex; align-items:center; justify-content:center; min-height:48px; padding:0 18px; border:1px solid var(--mint); border-radius:10px; background:var(--mint); color:#08221f; text-decoration:none; font-size:14px; font-weight:700; transition:transform .2s var(--ease), background .2s ease; }
+    .open-app:hover { transform:translateY(-3px); background:var(--mint-2); }
+    .mock-screen { padding:18px; border:1px solid var(--line); border-radius:14px; background:#fff; box-shadow:0 14px 32px rgba(17,62,54,.09); transform:rotate(1deg); transition:transform .35s var(--ease); }
+    .mock-screen:hover { transform:rotate(0) translateY(-5px); }
+    .mock-top { display:flex; justify-content:space-between; align-items:center; padding-bottom:13px; border-bottom:1px solid var(--line); color:var(--muted); font-size:11px; }
+    .mock-dot { display:inline-block; width:7px; height:7px; margin-right:4px; border-radius:50%; background:var(--mint); }
+    .mock-title { display:flex; justify-content:space-between; gap:10px; align-items:center; margin:17px 0 12px; font-size:14px; font-weight:700; }
+    .mock-chip { color:var(--amber); font-size:10px; font-weight:500; }
+    .mock-chart { width:100%; height:auto; display:block; overflow:visible; }
+    .mock-legend { display:flex; gap:14px; flex-wrap:wrap; margin-top:9px; color:var(--muted); font-size:10px; }
+    .legend-dot { display:inline-block; width:7px; height:7px; margin-right:5px; border-radius:50%; background:var(--mint); }
+    .legend-dot.amber { background:var(--amber); }
+    .disclosure-preview { display:flex; justify-content:space-between; gap:12px; align-items:center; margin-top:16px; padding:13px; border:1px solid var(--line); border-radius:12px; }
+    .disclosure-preview strong { display:block; font-size:11px; margin-bottom:4px; }
+    .disclosure-preview small { color:var(--muted); font-size:10px; }
+    .five-lines { display:grid; gap:4px; width:90px; }
+    .five-lines span { height:3px; border-radius:2px; background:rgba(116,224,186,.65); }
+    .five-lines span:nth-child(2) { width:86%; }
+    .five-lines span:nth-child(3) { width:94%; }
+    .five-lines span:nth-child(4) { width:74%; }
+    .five-lines span:nth-child(5) { width:82%; }
+
+    .nav { position:fixed; z-index:10; left:clamp(24px,7vw,104px); right:clamp(24px,7vw,104px); bottom:22px; justify-content:space-between; gap:16px; }
+    .nav-progress { display:flex; align-items:center; gap:9px; }
+    .progress-dot { width:8px; height:8px; padding:0; border:0; border-radius:99px; background:#54716f; cursor:pointer; transition:width .25s ease, background .25s ease; }
+    .progress-dot[aria-current="step"] { width:28px; background:var(--mint); }
+    .nav-buttons { gap:8px; }
+    .nav-button { width:42px; height:42px; border:1px solid var(--line); border-radius:50%; background:#fff; color:var(--ink); cursor:pointer; transition:background .2s ease, transform .2s var(--ease), border-color .2s ease; }
+    .nav-button:hover { transform:translateY(-2px); border-color:var(--mint); background:var(--panel-2); }
+    .nav-button:disabled { opacity:.35; cursor:not-allowed; transform:none; }
+    .nav-count { min-width:62px; color:var(--muted); text-align:center; font-variant-numeric:tabular-nums; font-size:12px; }
+    .key-hint { position:fixed; z-index:5; right:clamp(24px,7vw,104px); bottom:78px; color:#829d98; font-size:11px; }
+    .key { display:inline-grid; place-items:center; min-width:21px; height:20px; margin:0 2px; border:1px solid var(--line); border-radius:5px; color:var(--muted); font-size:10px; }
+    .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    @media (max-width: 900px) {
+      .slide { padding-left:5vw; padding-right:5vw; }
+      .nav { left:5vw; right:5vw; }
+      .key-hint { right:5vw; }
+      .solution-grid { grid-template-columns:1fr 1fr; }
+      .overview-art { max-height:100px; }
+      .implementation-layout { gap:22px; }
+      .pipeline { grid-template-columns:1fr 1fr; }
+      .pipeline-node { min-height:96px; }
+      .pipeline-node:not(:last-child)::after { display:none; }
+    }
+    @media (max-width: 640px) {
+      html,body { overflow:hidden; }
+      .slide { gap:14px; padding:22px 20px 86px; overflow-y:auto; }
+      .topbar { font-size:11px; }
+      .demo-chip { padding:5px 8px; font-size:10px; }
+      .brand-mark { width:21px; height:21px; }
+      .slide-meta { gap:8px; }
+      .content { margin:auto 0; }
+      .problem-layout, .implementation-layout, .verification-grid, .demo-layout { grid-template-columns:1fr; gap:20px; }
+      .problem-layout .problem-flow { display:none; }
+      .problem-callout { margin-top:17px; }
+      .solution-head { display:block; }
+      .solution-head .pill { margin-top:8px; }
+      .solution-grid { grid-template-columns:1fr; gap:10px; }
+      .solution-card { min-height:0; padding:15px; }
+      .overview-art { max-height:105px; }
+      .flow-label { display:none; }
+      .pipeline { margin:18px 0; }
+      .pipeline-node { min-height:88px; padding:12px; }
+      .node-num { margin-bottom:9px; }
+      .prompt-card { padding:18px; }
+      .verification-grid { margin-top:15px; }
+      .score-card { gap:10px; }
+      .score-big { font-size:64px; }
+      .review-card { padding:17px; }
+      .test-item { min-height:59px; padding:9px; font-size:11px; }
+      .mock-screen { transform:none; padding:13px; }
+      .nav { left:20px; right:20px; bottom:16px; }
+      .nav-button { width:38px; height:38px; }
+      .key-hint { display:none; }
+      .bottom-line { font-size:10px; }
+    }
+    @media (max-height: 690px) and (min-width: 641px) {
+      .slide { padding-top:22px; gap:12px; }
+      h1 { font-size:clamp(36px,4.7vw,62px); margin-bottom:14px; }
+      h2 { font-size:clamp(30px,3.4vw,46px); }
+      .solution-card { min-height:190px; }
+      .overview-art { height:112px; }
+      .pipeline-node { min-height:102px; }
+      .mock-screen { padding:14px; }
+    }
+    @media (max-height: 760px) and (min-width: 641px) {
+      .slide[data-slide="1"] .solution-head { margin-bottom:10px; }
+      .slide[data-slide="1"] .solution-card { padding:15px 17px; }
+      .slide[data-slide="1"] .solution-card h3 { margin-bottom:5px; font-size:17px; }
+      .slide[data-slide="1"] .solution-card .small-note { line-height:1.45; }
+      .slide[data-slide="1"] .metric-controls { margin:8px 0 4px; }
+      .slide[data-slide="1"] #metric-chart { height:132px; min-height:0; }
+      .slide[data-slide="1"] .chart-legend { margin:5px 0 7px; }
+      .slide[data-slide="1"] .overview-art { height:76px; max-height:76px; }
+      .slide[data-slide="1"] .disclosure-amounts { margin:8px 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="deck" aria-label="피어 트래커 발표">
+    <section class="slide is-active" data-slide="0" aria-hidden="false" aria-labelledby="title-1">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">PT</span><span>피어 트래커</span></div>
+        <div class="slide-meta"><span>서비스 소개</span><span class="demo-chip">시연용 가상 자료</span></div>
+      </header>
+      <div class="content problem-layout">
+        <div>
+          <div class="eyebrow">01 · 문제</div>
+          <h1 id="title-1">비교기업의 숫자와 공시,<br>여러 곳에서 찾고 계신가요?</h1>
+          <p class="lead">투자심사역과 사모펀드 운용역은 투자 대상의 가치를 검토하려면 비교기업의 멀티플과 주요 공시를 따로 확인해야 합니다.</p>
+          <div class="problem-callout">자료를 찾고 갱신하는 시간을 줄여,<br><em>비교와 검토를 한 흐름으로</em> 이어가고 싶었습니다.</div>
+        </div>
+        <div class="problem-flow" aria-label="정보가 여러 곳에 흩어진 상황">
+          <div class="source-row card"><div class="source-icon">▤</div><div><strong>기업별 멀티플 자료</strong><span>PER · PBR · PSR의 연도별 값</span></div><small class="scatter">자료 1</small></div>
+          <div class="source-row card"><div class="source-icon">▧</div><div><strong>비교기업 정보</strong><span>기업을 하나씩 찾아서 대조</span></div><small class="scatter">자료 2</small></div>
+          <div class="source-row card"><div class="source-icon">▤</div><div><strong>주요 공시와 원문</strong><span>내용을 다시 읽고 요약</span></div><small class="scatter">자료 3</small></div>
+          <div class="source-row card"><div class="source-icon">⌁</div><div><strong>검토 자료 정리</strong><span>IM 작성 전에 다시 모으기</span></div><small class="scatter">자료 4</small></div>
+        </div>
+      </div>
+      <footer class="bottom-line"><span>피어 트래커</span><span class="rule"></span><strong>가상 시연 데이터 · 실제 시장 자료가 아닙니다</strong></footer>
+    </section>
+
+    <section class="slide" data-slide="1" aria-hidden="true" aria-labelledby="title-2">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">PT</span><span>피어 트래커</span></div>
+        <div class="slide-meta"><span>서비스 소개</span><span class="demo-chip">시연용 가상 자료</span></div>
+      </header>
+      <div class="content">
+        <div class="solution-head">
+          <div><div class="eyebrow">02 · 해결</div><h2 id="title-2">비교에서 공시 요약까지,<br>한 화면에서 이어집니다</h2></div>
+          <span class="pill"><i class="dot"></i> 투자 대상 + 비교기업 9곳</span>
+        </div>
+        <div class="solution-grid">
+          <article class="solution-card card">
+            <div class="card-kicker">핵심 기능 1 / 기업 비교</div>
+            <h3>투자 대상과 비교기업의 멀티플 추이</h3>
+            <p class="small-note">10개 가상 기업의 PER·PBR·PSR 추이를 연도별로 비교합니다.</p>
+            <div class="company-pair"><span class="company-tag target">DEMO01 · 투자 대상</span><span class="company-tag">DEMO02–10 · 비교기업</span></div>
+            <div class="metric-controls" role="group" aria-label="그래프 지표 선택">
+              <button class="metric-control" type="button" data-metric="PER" aria-pressed="true">PER</button>
+              <button class="metric-control" type="button" data-metric="PBR" aria-pressed="false">PBR</button>
+              <button class="metric-control" type="button" data-metric="PSR" aria-pressed="false">PSR</button>
+              <span class="chart-period">2021—2025</span>
+            </div>
+            <div class="metric-chart-wrap"><svg id="metric-chart" viewBox="0 0 540 174" role="img" aria-label="PER 2021년부터 2025년까지 기업별 추이 그래프"></svg></div>
+            <div class="chart-legend"><span><i class="legend-mark"></i>DEMO01</span><span><i class="legend-mark peers"></i>비교기업 9곳</span><span><i class="legend-mark average"></i>비교기업 평균</span></div>
+            <div class="metric-value-row" aria-label="2025년 주요 멀티플 값">
+              <div class="metric-value"><span>2025 PER</span><strong>15.2배</strong><small>평균 15.76배</small></div>
+              <div class="metric-value"><span>2025 PBR</span><strong>1.40배</strong><small>평균 1.54배</small></div>
+              <div class="metric-value"><span>2025 PSR</span><strong>1.30배</strong><small>평균 1.43배</small></div>
+            </div>
+          </article>
+          <article class="solution-card card">
+            <div class="card-kicker">핵심 기능 2 / 공시 확인과 요약</div>
+            <h3>가상 공시를 확인하고<br>본문을 다섯 줄로</h3>
+            <p class="small-note">제목·날짜·시연용 예시 링크와 본문을 확인한 뒤 Solar 요약을 봅니다.</p>
+            <div class="mini-stat"><span>선택 공시</span><strong>2025년 가상 설비 투자 계획 안내</strong></div>
+            <div class="mini-stat"><span>공시일</span><strong>2025-03-15 · 시연용</strong></div>
+            <div class="disclosure-amounts" aria-label="가상 공시의 주요 숫자">
+              <div class="disclosure-amount"><span>예산</span><strong>120억 원</strong></div>
+              <div class="disclosure-amount"><span>일정</span><strong>2025 하반기<br>~ 2026년</strong></div>
+              <div class="disclosure-amount"><span>재원</span><strong>보유 현금<br>영업 현금흐름</strong></div>
+            </div>
+            <div class="summary-lines" aria-label="다섯 줄 요약 예시"><span class="summary-line"></span><span class="summary-line"></span><span class="summary-line"></span><span class="summary-line"></span><span class="summary-line"></span></div>
+            <img class="overview-art" src="assets/peer-tracker-overview.webp" alt="가상기업 비교 그래프와 다섯 줄 공시 요약을 그린 일러스트">
+            <p class="small-note" style="margin:10px 0 0">시연용 가상 공시입니다. 본문에 없는 내용은 요약에 더하지 않습니다.</p>
+          </article>
+        </div>
+        <div class="flow-label"><span class="line"></span><span>기업 비교</span><span class="line"></span><span>공시 확인과 요약</span><span class="line"></span></div>
+      </div>
+      <footer class="bottom-line"><span>입력: DEMO01 · 예시 공시 선택</span><span class="rule"></span><strong>출력: 기업별 그래프 · 그룹 평균 · 다섯 줄 요약</strong></footer>
+    </section>
+
+    <section class="slide" data-slide="2" aria-hidden="true" aria-labelledby="title-3">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">PT</span><span>피어 트래커</span></div>
+        <div class="slide-meta"><span>서비스 소개</span><span class="demo-chip">시연용 가상 자료</span></div>
+      </header>
+      <div class="content implementation-layout">
+        <div>
+          <div class="eyebrow">03 · 구현</div>
+          <h2 id="title-3">스타터 템플릿을<br>서비스 흐름으로 바꿨습니다</h2>
+          <p class="small-note">가상 자료를 불러오고, 화면에 보여 주고, 선택한 공시만 Solar에 전달합니다.</p>
+          <div class="pipeline" aria-label="시스템 구조">
+            <div class="pipeline-node card"><span class="node-num">1</span><strong>sample_data.py</strong><small>기업 10곳과<br>가상 공시</small></div>
+            <div class="pipeline-node card"><span class="node-num">2</span><strong>app.py</strong><small>조회 · 그래프<br>공시 선택</small></div>
+            <div class="pipeline-node card"><span class="node-num">3</span><strong>solar.py</strong><small>선택한 본문으로<br>Solar 호출</small></div>
+            <div class="pipeline-node card"><span class="node-num">4</span><strong>화면 결과</strong><small>요약 다섯 줄<br>형식 확인</small></div>
+          </div>
+          <div class="code-note">빈 공시나 목록에 없는 본문은 먼저 확인해 안내합니다.<br>선택한 원문이 확인된 경우에만 Solar를 호출합니다.</div>
+        </div>
+        <aside class="prompt-card card">
+          <div class="card-kicker">핵심 AI 규칙 · SYSTEM_PROMPT</div>
+          <blockquote>“공시 본문만 근거로<br>한국어 정확히 다섯 줄.”</blockquote>
+          <div class="prompt-rules">
+            <div class="prompt-rule"><span class="check">✓</span><span>본문에 없는 사실·이름·숫자·전망은 만들지 않기</span></div>
+            <div class="prompt-rule"><span class="check">✓</span><span>가상 시연 자료를 실제 사실처럼 해석하지 않기</span></div>
+            <div class="prompt-rule"><span class="check">✓</span><span>줄 수와 공시 원문을 앱에서도 확인하기</span></div>
+          </div>
+          <div class="validation-path"><span>선택 공시</span><b>→</b><span>빈 입력 확인</span><b>→</b><span>Solar</span><b>→</b><span>5줄 확인</span></div>
+        </aside>
+      </div>
+      <footer class="bottom-line"><span>핵심 파일 · app.py / sample_data.py / solar.py</span><span class="rule"></span><strong>입력 검증과 출력 형식 확인</strong></footer>
+    </section>
+
+    <section class="slide" data-slide="3" aria-hidden="true" aria-labelledby="title-4">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">PT</span><span>피어 트래커</span></div>
+        <div class="slide-meta"><span>서비스 소개</span><span class="demo-chip">시연용 가상 자료</span></div>
+      </header>
+      <div class="content">
+        <div class="eyebrow">04 · 검증</div>
+        <h2 id="title-4">기능별 입력을 확인하고,<br>빈 공시 처리도 보완했습니다</h2>
+        <div class="verification-grid">
+          <article class="score-card card">
+            <div><div class="card-kicker">테스트 입력 확인</div><div class="score-big">8<small> / 8</small></div><p class="small-note">보통 입력과 주제 외 입력은 기능 함수에 전달했고, 빈 입력은 화면에서 확인했습니다.</p></div>
+            <div><div class="score-track" aria-label="8개 테스트 모두 예"><span></span></div><div class="score-sub"><span>결과</span><strong>모두 예</strong></div></div>
+          </article>
+          <article class="review-card card">
+            <div class="card-kicker">확인한 입력</div>
+            <div class="test-list">
+              <div class="test-item"><span class="test-ok">✓</span><span><b>DEMO01 조회</b><br>대상과 비교기업 9곳</span></div>
+              <div class="test-item"><span class="test-ok">✓</span><span><b>멀티플 그래프</b><br>세 지표와 평균선</span></div>
+              <div class="test-item"><span class="test-ok">✓</span><span><b>가상 공시 선택</b><br>제목·날짜·예시 링크</span></div>
+              <div class="test-item"><span class="test-ok">✓</span><span><b>공시 다섯 줄 요약</b><br>본문 밖 정보 없음</span></div>
+            </div>
+            <div class="review-fix"><span class="icon">✦</span><div><strong>AI 코드 리뷰 반영</strong><p>공시가 선택되지 않았을 때 Solar를 부르기 전에 안내 문구를 보여 주도록 수정했습니다.</p></div></div>
+            <p class="caveat">요구사항 체크리스트는 10개 중 9개가 예입니다. 지정된 uv 실행 명령은 개발 환경에 uv가 없어 확인하지 못했고, 가상환경 Python 실행은 확인했습니다.</p>
+          </article>
+        </div>
+      </div>
+      <footer class="bottom-line"><span>입력마다 확인할 점을 정하고 결과를 기록</span><span class="rule"></span><strong>테스트 결과 8개 모두 예</strong></footer>
+    </section>
+
+    <section class="slide" data-slide="4" aria-hidden="true" aria-labelledby="title-5">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">PT</span><span>피어 트래커</span></div>
+        <div class="slide-meta"><span>서비스 소개</span><span class="demo-chip">시연용 가상 자료</span></div>
+      </header>
+      <div class="content demo-layout">
+        <div>
+          <div class="eyebrow">05 · 시연</div>
+          <h2 id="title-5">DEMO01 조회부터<br>공시 요약까지, 1분</h2>
+          <p class="lead">실제 시연에서는 아래 세 단계만 따라갑니다.</p>
+          <div class="steps">
+            <div class="step card"><span class="step-number">01</span><div><strong>기업 자료 조회</strong><p>DEMO01과 비교기업 9곳의 이름을 확인합니다.</p></div></div>
+            <div class="step card"><span class="step-number">02</span><div><strong>그래프 비교</strong><p>PER·PBR·PSR의 2021–2025년 추이와 비교기업 평균선을 봅니다.</p></div></div>
+            <div class="step card"><span class="step-number">03</span><div><strong>가상 공시 요약</strong><p>공시를 선택하고 본문과 한국어 다섯 줄 요약을 확인합니다.</p></div></div>
+          </div>
+          <a class="open-app" href="https://sesac-miniapp-example1.streamlit.app" target="_blank" rel="noopener noreferrer">공개 앱 열기</a>
+        </div>
+        <div class="mock-screen" aria-label="피어 트래커 화면 예시">
+          <div class="mock-top"><span><i class="mock-dot"></i>피어 트래커</span><span>DEMO01 · 시연용</span></div>
+          <div class="mock-title"><span>PER 추이 비교</span><span class="mock-chip">2021—2025</span></div>
+          <svg class="mock-chart" viewBox="0 0 480 210" role="img" aria-label="가상기업과 비교기업 평균의 추이 그래프 예시">
+            <g stroke="rgba(74,105,97,.18)" stroke-width="1"><path d="M35 30H455M35 75H455M35 120H455M35 165H455"/><path d="M35 22V180M140 22V180M245 22V180M350 22V180M455 22V180"/></g>
+            <path d="M35 145 C78 138 96 130 140 126 S205 108 245 110 S315 83 350 85 S415 56 455 48" fill="none" stroke="#74e0ba" stroke-width="4" stroke-linecap="round"/>
+            <path d="M35 158 C75 150 103 145 140 142 S210 132 245 124 S314 119 350 112 S418 101 455 96" fill="none" stroke="#f3bd68" stroke-width="3" stroke-linecap="round" stroke-dasharray="7 7"/>
+            <g fill="#74e0ba"><circle cx="35" cy="145" r="4"/><circle cx="140" cy="126" r="4"/><circle cx="245" cy="110" r="4"/><circle cx="350" cy="85" r="4"/><circle cx="455" cy="48" r="4"/></g>
+            <g fill="#8ca8a1" font-family="sans-serif" font-size="11"><text x="27" y="199">2021</text><text x="132" y="199">2022</text><text x="237" y="199">2023</text><text x="342" y="199">2024</text><text x="447" y="199">2025</text></g>
+          </svg>
+          <div class="mock-legend"><span><i class="legend-dot"></i>가상기업</span><span><i class="legend-dot amber"></i>비교기업 평균</span></div>
+          <div class="disclosure-preview"><div><strong>2025년 가상 설비 투자 계획 안내</strong><small>2025-03-15 · 예시 공시</small></div><div class="five-lines" aria-label="정확히 다섯 줄의 요약"><span></span><span></span><span></span><span></span><span></span></div></div>
+        </div>
+      </div>
+      <footer class="bottom-line"><span>예상 소요 시간 · 약 1분</span><span class="rule"></span><strong>모든 데이터는 가상 시연 자료입니다</strong></footer>
+    </section>
+
+    <div class="key-hint"><span class="key">←</span><span class="key">→</span> 키보드로 이동</div>
+    <nav class="nav" aria-label="슬라이드 이동">
+      <div class="nav-progress" role="group" aria-label="슬라이드 선택">
+        <button class="progress-dot" aria-label="1장: 문제" aria-current="step" data-go="0"></button>
+        <button class="progress-dot" aria-label="2장: 해결" data-go="1"></button>
+        <button class="progress-dot" aria-label="3장: 구현" data-go="2"></button>
+        <button class="progress-dot" aria-label="4장: 검증" data-go="3"></button>
+        <button class="progress-dot" aria-label="5장: 시연" data-go="4"></button>
+      </div>
+      <div class="nav-buttons">
+        <button class="nav-button" id="prev" aria-label="이전 슬라이드" disabled>←</button>
+        <span class="nav-count" aria-live="polite"><span id="current">01</span> / 05</span>
+        <button class="nav-button" id="next" aria-label="다음 슬라이드">→</button>
+      </div>
+    </nav>
+  </main>
+  <script>
+    (() => {
+      const slides = [...document.querySelectorAll('.slide')];
+      const dots = [...document.querySelectorAll('.progress-dot')];
+      const current = document.getElementById('current');
+      const previous = document.getElementById('prev');
+      const next = document.getElementById('next');
+      const metricChart = document.getElementById('metric-chart');
+      const metricButtons = [...document.querySelectorAll('.metric-control')];
+      let active = 0;
+
+      const metricSeries = {
+        PER: {target:[12.4,13.1,14.0,13.6,15.2], peers:[[10.2,10.8,11.5,12.1,12.7],[14.0,14.5,15.1,15.8,16.2],[8.5,8.9,9.4,9.8,10.1],[17.0,17.8,18.5,19.2,20.0],[21.0,20.5,19.8,19.0,18.5],[11.3,11.7,12.2,12.8,13.4],[25.0,24.0,23.0,22.0,21.0],[16.5,17.0,17.6,18.2,18.9],[9.2,9.7,10.1,10.6,11.0]]},
+        PBR: {target:[1.1,1.2,1.3,1.25,1.4], peers:[[0.9,0.95,1.0,1.05,1.1],[1.2,1.25,1.3,1.35,1.4],[0.7,0.72,0.75,0.78,0.8],[1.8,1.9,2.0,2.1,2.2],[2.4,2.3,2.2,2.1,2.0],[1.0,1.05,1.1,1.15,1.2],[3.0,2.9,2.8,2.7,2.6],[1.5,1.55,1.6,1.65,1.7],[0.8,0.82,0.85,0.88,0.9]]},
+        PSR: {target:[1.0,1.1,1.15,1.2,1.3], peers:[[0.8,0.85,0.9,0.95,1.0],[1.1,1.15,1.2,1.25,1.3],[0.65,0.68,0.7,0.73,0.75],[1.5,1.6,1.7,1.8,1.9],[2.1,2.0,1.9,1.8,1.7],[0.95,1.0,1.05,1.1,1.15],[3.5,3.3,3.1,2.9,2.7],[1.4,1.45,1.5,1.55,1.6],[0.7,0.72,0.75,0.78,0.8]]}
+      };
+
+      function drawMetric(metric) {
+        const {target, peers} = metricSeries[metric];
+        const average = target.map((_, i) => peers.reduce((sum, series) => sum + series[i], 0) / peers.length);
+        const allValues = [...target, ...peers.flat(), ...average];
+        const low = Math.min(...allValues);
+        const high = Math.max(...allValues);
+        const pad = (high - low) * .12 || 1;
+        const xs = [46, 158, 270, 382, 494];
+        const y = value => 18 + ((high + pad - value) / (high - low + pad * 2)) * 104;
+        const pathFor = values => values.map((value, i) => `${i ? 'L' : 'M'}${xs[i]},${y(value).toFixed(1)}`).join(' ');
+        const grid = [24, 72, 120].map(v => `<line x1="34" y1="${v}" x2="508" y2="${v}" stroke="#e1e9e5" stroke-width="1"/>`).join('');
+        const peerPaths = peers.map(series => `<path d="${pathFor(series)}" fill="none" stroke="#b5d1c7" stroke-width="1.4"/>`).join('');
+        const avgPath = `<path d="${pathFor(average)}" fill="none" stroke="#ad741d" stroke-width="2.6" stroke-dasharray="6 4"/>`;
+        const targetPath = `<path d="${pathFor(target)}" fill="none" stroke="#145f55" stroke-width="3.2"/>`;
+        const points = target.map((value, i) => `<circle cx="${xs[i]}" cy="${y(value).toFixed(1)}" r="3.8" fill="#145f55"/>`).join('');
+        const years = [2021,2022,2023,2024,2025].map((year, i) => `<text x="${xs[i]}" y="150" text-anchor="middle" fill="#62716e" font-size="11">${year}</text>`).join('');
+        metricChart.innerHTML = `${grid}${peerPaths}${avgPath}${targetPath}${points}${years}`;
+        metricChart.setAttribute('aria-label', `${metric} 지표: 투자 대상 1개 기업, 비교기업 9개와 비교기업 평균의 2021년부터 2025년까지 추이`);
+        metricButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.metric === metric)));
+      }
+
+      metricButtons.forEach(button => button.addEventListener('click', () => drawMetric(button.dataset.metric)));
+      drawMetric('PER');
+
+      function show(index) {
+        const target = Math.max(0, Math.min(slides.length - 1, index));
+        slides.forEach((slide, i) => {
+          slide.classList.toggle('is-active', i === target);
+          slide.classList.toggle('is-before', i < target);
+          slide.setAttribute('aria-hidden', String(i !== target));
+        });
+        dots.forEach((dot, i) => {
+          if (i === target) dot.setAttribute('aria-current', 'step');
+          else dot.removeAttribute('aria-current');
+        });
+        current.textContent = String(target + 1).padStart(2, '0');
+        previous.disabled = target === 0;
+        next.disabled = target === slides.length - 1;
+        active = target;
+      }
+
+      previous.addEventListener('click', () => show(active - 1));
+      next.addEventListener('click', () => show(active + 1));
+      dots.forEach(dot => dot.addEventListener('click', () => show(Number(dot.dataset.go))));
+      document.addEventListener('keydown', event => {
+        if (['ArrowRight', 'PageDown', ' '].includes(event.key)) {
+          event.preventDefault(); show(active + 1);
+        } else if (['ArrowLeft', 'PageUp'].includes(event.key)) {
+          event.preventDefault(); show(active - 1);
+        } else if (event.key === 'Home') {
+          show(0);
+        } else if (event.key === 'End') {
+          show(slides.length - 1);
+        }
+      });
+      let touchStartX = null;
+      document.addEventListener('touchstart', event => { touchStartX = event.changedTouches[0].clientX; }, {passive:true});
+      document.addEventListener('touchend', event => {
+        if (touchStartX === null) return;
+        const delta = event.changedTouches[0].clientX - touchStartX;
+        if (Math.abs(delta) > 55) show(active + (delta < 0 ? 1 : -1));
+        touchStartX = null;
+      }, {passive:true});
+    })();
+  </script>
+</body>
+</html>
