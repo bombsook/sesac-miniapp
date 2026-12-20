@@ -2,11 +2,17 @@
 # 실행: uv run streamlit run app.py
 import math
 import os
+import hashlib
 
 import streamlit as st
 from dotenv import load_dotenv
 
 from competitor_recommender import CompetitorRecommendations, recommend_competitors
+from private_company_recommender import (
+    PrivateCompanySearchError,
+    recommend_private_company_competitors,
+)
+from rag import answer_question
 from yahoo_data import (
     YahooDataError,
     load_global_company,
@@ -178,6 +184,150 @@ def render_competitor_recommendations(profile):
                 )
 
 
+def _private_company_signature(company_name, country, website, description):
+    value = "\n".join((company_name, country, website, description))
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def render_private_company_recommendations():
+    st.subheader("비상장 기업 경쟁사 찾기")
+    st.caption(
+        "상장 티커 없이 기업명과 사업 설명으로 웹을 검색합니다. "
+        "한국어 설명은 영어 검색어로 확장하고, 검색 결과 링크를 분류 근거로 함께 보여 줍니다."
+    )
+    with st.form("private_company_research_form"):
+        company_name = st.text_input("기업명", key="private_company_name")
+        country = st.text_input("주요 시장 또는 국가", value="대한민국", key="private_company_country")
+        website = st.text_input(
+            "기업 웹사이트 (선택)",
+            placeholder="예: https://example.com",
+            key="private_company_website",
+        )
+        description = st.text_area(
+            "사업 설명 (웹사이트를 입력하면 선택)",
+            height=140,
+            key="private_company_description",
+            help="제품·서비스, 주요 고객, 고객이 해결하려는 문제를 적어 주세요.",
+        )
+        submitted = st.form_submit_button("웹에서 경쟁사 찾기", type="primary")
+
+    input_signature = _private_company_signature(company_name, country, website, description)
+    result_key = "private_company_competitor_result"
+    selection_key = "private_company_competitor_selection"
+
+    if submitted:
+        api_key = _upstage_api_key()
+        if not api_key:
+            st.warning("Solar API 키가 설정되어 있지 않아 검색어 번역과 추천을 할 수 없습니다.")
+            st.session_state.pop(result_key, None)
+        elif not company_name.strip():
+            st.info("기업명을 입력해 주세요.")
+            st.session_state.pop(result_key, None)
+        elif not website.strip() and not description.strip():
+            st.info("기업 웹사이트나 사업 설명 중 하나를 입력해 주세요.")
+            st.session_state.pop(result_key, None)
+        else:
+            with st.spinner("검색어를 번역하고 웹 자료를 모아 경쟁사를 분석하고 있습니다"):
+                try:
+                    research = recommend_private_company_competitors(
+                        company_name=company_name,
+                        country=country,
+                        website=website,
+                        business_description=description,
+                        api_key=api_key,
+                    )
+                    recommendations = research["recommendations"]
+                    st.session_state[result_key] = {
+                        "signature": input_signature,
+                        "research": research,
+                    }
+                    st.session_state[selection_key] = [
+                        f"{candidate.company_name} · {candidate.relationship}"
+                        for candidate in recommendations.candidates
+                        if candidate.relationship in {"직접 경쟁사", "인접 경쟁사"}
+                    ]
+                except PrivateCompanySearchError as error:
+                    st.session_state.pop(result_key, None)
+                    st.error(str(error))
+                except Exception:
+                    st.session_state.pop(result_key, None)
+                    st.error("경쟁사 검색에 실패했습니다. API 설정과 네트워크 연결을 확인해 주세요.")
+
+    saved_result = st.session_state.get(result_key)
+    if not saved_result or saved_result["signature"] != input_signature:
+        return
+
+    research = saved_result["research"]
+    recommendations = research["recommendations"]
+    sources_by_id = {source["id"]: source for source in research["sources"]}
+    st.markdown("##### 추천 후보와 근거")
+    if recommendations.candidates:
+        st.dataframe(
+            [
+                {
+                    "기업": candidate.company_name,
+                    "관계": candidate.relationship,
+                    "제품·서비스": candidate.offering_overlap,
+                    "고객·수요": candidate.customer_need_overlap,
+                    "수익 방식·가치사슬": candidate.business_model_or_value_chain,
+                    "판단 근거": candidate.rationale,
+                    "출처 ID": ", ".join(candidate.evidence_ids) or "검색 근거 연결 없음",
+                }
+                for candidate in recommendations.candidates
+            ],
+            hide_index=True,
+            alt="비상장 기업의 경쟁사 추천과 웹 검색 근거",
+        )
+    else:
+        st.info("검색 결과에서 분류할 경쟁사 후보를 찾지 못했습니다. 설명이나 웹사이트를 보완해 다시 검색해 주세요.")
+
+    direct_and_adjacent = [
+        candidate
+        for candidate in recommendations.candidates
+        if candidate.relationship in {"직접 경쟁사", "인접 경쟁사"}
+    ]
+    if direct_and_adjacent:
+        options = [
+            f"{candidate.company_name} · {candidate.relationship}"
+            for candidate in direct_and_adjacent
+        ]
+        selected = st.multiselect(
+            "비교 목록에 넣을 경쟁사",
+            options=options,
+            accept_new_options=True,
+            key=selection_key,
+            help="추천 항목을 빼거나 목록에 없는 기업명을 직접 추가할 수 있습니다.",
+        )
+        if selected:
+            st.markdown("##### 현재 경쟁사 목록")
+            st.write(" · ".join(selected))
+
+    with st.expander("자동 번역 검색어와 웹 검색 근거"):
+        st.caption("검색용 영문 기업명")
+        st.write(research["english_company_name"])
+        st.caption("영어 번역 사업 설명")
+        st.write(research["translated_business_description"])
+        st.caption("사용한 검색어")
+        for query in research["search_queries"]:
+            st.write(f"- {query}")
+        st.caption("검색된 페이지에서 관련 문단을 추출해 사용합니다. 추출이 막힌 페이지는 검색 스니펫을 대신 씁니다.")
+        for source in research["sources"]:
+            st.text(f"[{source['id']}] {source['title']}")
+            st.caption(source["method"])
+            if source["retrieved_excerpt"]:
+                st.caption(source["retrieved_excerpt"])
+            st.link_button(f"{source['id']} 원문 열기", source["url"])
+
+    invalid_evidence_ids = {
+        evidence_id
+        for candidate in recommendations.candidates
+        for evidence_id in candidate.evidence_ids
+        if evidence_id not in sources_by_id
+    }
+    if invalid_evidence_ids:
+        st.warning("일부 출처 ID를 검색 결과와 연결하지 못했습니다. 원문 목록을 확인해 주세요.")
+
+
 def render_global_yahoo_data():
     with st.container(border=True):
         st.subheader("글로벌 기업 조회 · Yahoo Finance")
@@ -287,13 +437,70 @@ def render_global_yahoo_data():
             st.link_button("기업 웹사이트", profile["website"])
 
 
+def render_rag_questions():
+    st.subheader("비교기업 근거 질문")
+    st.caption(
+        "Shopify, BigCommerce, Stripe의 공개 제품 설명을 정리한 시연 문서에서 답을 찾습니다. "
+        "현재 시세나 문서에 없는 기업 정보는 답할 수 없습니다."
+    )
+    with st.form("rag_question_form"):
+        question = st.text_input(
+            "문서에 질문하기",
+            placeholder="BigCommerce를 직접 경쟁 후보로 보는 근거는 무엇인가요?",
+            key="rag_question",
+        )
+        submitted = st.form_submit_button("근거 찾아 답변하기", type="primary")
+
+    if submitted:
+        question = question.strip()
+        if not question:
+            st.info("질문을 입력해 주세요.")
+            st.session_state.pop("rag_answer", None)
+        else:
+            try:
+                database_url = os.getenv("SUPABASE_DB_URL") or str(st.secrets.get("SUPABASE_DB_URL", ""))
+            except Exception:
+                database_url = os.getenv("SUPABASE_DB_URL", "")
+            api_key = _upstage_api_key()
+            if not database_url or not api_key:
+                st.warning("문서 검색 연결 정보가 설정되지 않았습니다. Supabase와 Upstage 설정을 확인해 주세요.")
+                st.session_state.pop("rag_answer", None)
+            else:
+                with st.spinner("문서에서 관련 문단을 찾고 있습니다"):
+                    try:
+                        st.session_state["rag_answer"] = answer_question(database_url, api_key, question)
+                    except Exception:
+                        st.session_state.pop("rag_answer", None)
+                        st.error("문서 검색에 실패했습니다. 데이터베이스와 API 연결 상태를 확인해 주세요.")
+
+    result = st.session_state.get("rag_answer")
+    if result:
+        st.write(result.answer)
+        if result.evidence:
+            st.markdown("#### 답변 근거")
+            for evidence in result.evidence:
+                with st.container(border=True):
+                    st.markdown(f"**{evidence.label}**")
+                    st.write(evidence.content)
+                    if evidence.source_url:
+                        st.link_button("원문 확인", evidence.source_url)
+
+
 def main():
     load_dotenv(".env", override=False)
     # 바꿀 자리: 화면 글(제목, 설명, 입력 칸 이름, 버튼 글자, 안내 문장)
     st.set_page_config(page_title="글로벌 기업 데이터 조회", page_icon="📊", layout="wide")
-    st.title("글로벌 기업 데이터 조회")
-    st.write("회사명이나 티커를 검색해 글로벌 상장 기업의 시세와 평가 지표를 확인합니다.")
-    render_global_yahoo_data()
+    st.title("기업 데이터 및 경쟁사 탐색")
+    st.write("상장기업 자료를 조회하거나 비상장 기업의 경쟁사를 검색할 수 있습니다.")
+    listed_tab, private_tab, rag_tab = st.tabs(
+        ["상장기업 조회", "비상장기업 경쟁사 검색", "비교기업 근거 질문"]
+    )
+    with listed_tab:
+        render_global_yahoo_data()
+    with private_tab:
+        render_private_company_recommendations()
+    with rag_tab:
+        render_rag_questions()
 
 
 if __name__ == "__main__":

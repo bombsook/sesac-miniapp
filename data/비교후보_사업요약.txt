@@ -1,0 +1,7 @@
+BigCommerce는 사업자가 온라인 상점을 구축·관리·확장하도록 돕는 전자상거래 플랫폼이다. 공식 제품 설명에는 호스팅된 상점 화면, 결제 화면, 결제 연동과 여러 판매 채널을 다루는 기능이 나온다. 출처: https://www.bigcommerce.com/product/
+
+Shopify와 BigCommerce는 모두 온라인에서 판매하려는 사업자에게 상점 구축·운영 기능을 제공한다. 제품과 고객 수요가 겹치므로 이 시연 사례에서는 BigCommerce를 Shopify의 직접 경쟁 후보로 분류한다. 근거 출처: https://help.shopify.com/en/manual/online-store 및 https://www.bigcommerce.com/product/
+
+Stripe Payments는 기업이 온라인과 오프라인에서 결제를 받을 수 있도록 결제 처리 기능을 제공한다. 공식 제품 설명은 결제 수단, 결제 화면, 해외 결제를 중심으로 설명한다. 출처: https://stripe.com/payments
+
+Shopify의 온라인 상점 구축·운영과 Stripe Payments의 결제 처리는 사업자의 판매 과정에서 연결된다. 그러나 핵심 기능이 각각 상점 플랫폼과 결제 처리이므로 이 시연 사례에서는 Stripe를 인접 경쟁 후보로 분류한다. 이것은 두 기업의 모든 제품이 경쟁하지 않는다는 단정이 아니라, 위 제품 범위에 한정한 판단이다. 근거 출처: https://help.shopify.com/en/manual/online-store 및 https://stripe.com/payments
