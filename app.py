@@ -463,7 +463,12 @@ def render_rag_questions():
                 database_url = os.getenv("SUPABASE_DB_URL", "")
             api_key = _upstage_api_key()
             if not database_url or not api_key:
-                st.warning("문서 검색 연결 정보가 설정되지 않았습니다. Supabase와 Upstage 설정을 확인해 주세요.")
+                missing = []
+                if not database_url:
+                    missing.append("SUPABASE_DB_URL")
+                if not api_key:
+                    missing.append("UPSTAGE_API_KEY")
+                st.warning("문서 검색 연결 정보가 없습니다: " + ", ".join(missing))
                 st.session_state.pop("rag_answer", None)
             else:
                 with st.spinner("문서에서 관련 문단을 찾고 있습니다"):
